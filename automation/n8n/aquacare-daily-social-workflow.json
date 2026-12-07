@@ -1,0 +1,328 @@
+{
+  "name": "AquaCare Daily AI Product Post (Instagram + WhatsApp Status)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "schedule-daily-9am",
+      "name": "Daily 9 AM Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [180, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Products",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Posted",
+              "lookupValue": "FALSE"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "sheets-pick-product",
+      "name": "Pick Next Unposted Product",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [400, 300]
+    },
+    {
+      "parameters": {
+        "maxItems": 1
+      },
+      "id": "limit-one-per-day",
+      "name": "Limit to 1 Product Daily",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [600, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.GROQ_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"temperature\": 0.7,\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are the social media copywriter for AquaCare, an Indian water purifier and RO spares e-commerce brand. Write punchy, trustworthy Instagram captions with emojis, clear product value, price in INR, a strong CTA to order on the AquaCare App, and 8-12 relevant hashtags. Return ONLY the final caption text.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Create today's Instagram post caption for:\\nProduct: {{ $json.Name }}\\nCategory: {{ $json.Category }}\\nPrice: ₹{{ $json.PriceINR }}\\nKey Feature: {{ $json.KeyFeature }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "groq-caption",
+      "name": "Generate AI Caption + Hashtags (Groq)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [840, 180]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.HF_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"inputs\": \"{{ $('Limit to 1 Product Daily').item.json.ImagePrompt }}, clean e-commerce studio shot, crisp lighting, 4k, no text or watermarks\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "hf-image-gen",
+      "name": "Generate AI Product Image (HuggingFace)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [840, 420],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "mergeByPosition",
+        "options": {}
+      },
+      "id": "merge-ai-outputs",
+      "name": "Merge Caption & Image",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [1080, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.imgbb.com/1/upload?key={{ $env.IMGBB_API_KEY }}",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "image",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "imgbb-upload",
+      "name": "Host Image Publicly (ImgBB)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1300, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.META_IG_USER_ID }}/media",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"image_url\": \"{{ $json.data.url }}\",\n  \"caption\": {{ JSON.stringify($('Generate AI Caption + Hashtags (Groq)').item.json.choices[0].message.content) }},\n  \"access_token\": \"{{ $env.META_ACCESS_TOKEN }}\"\n}",
+        "options": {}
+      },
+      "id": "ig-create-container",
+      "name": "Create IG Media Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1540, 220]
+    },
+    {
+      "parameters": {
+        "amount": 10,
+        "unit": "seconds"
+      },
+      "id": "wait-ig-container",
+      "name": "Wait 10s for IG Processing",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [1760, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.META_IG_USER_ID }}/media_publish",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"creation_id\": \"{{ $json.id }}\",\n  \"access_token\": \"{{ $env.META_ACCESS_TOKEN }}\"\n}",
+        "options": {}
+      },
+      "id": "ig-publish",
+      "name": "Publish to Instagram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1980, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://waha:3000/api/default/status/image",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contacts\": null,\n  \"caption\": {{ JSON.stringify($('Generate AI Caption + Hashtags (Groq)').item.json.choices[0].message.content) }},\n  \"file\": {\n    \"mimetype\": \"image/jpeg\",\n    \"url\": \"{{ $('Host Image Publicly (ImgBB)').item.json.data.url }}\",\n    \"filename\": \"aquacare_daily.jpg\"\n  }\n}",
+        "options": {}
+      },
+      "id": "waha-whatsapp-status",
+      "name": "Post WhatsApp Status (WAHA Bonus)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1980, 420],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Products",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "RowID": "={{ $('Limit to 1 Product Daily').item.json.RowID }}",
+            "Posted": "TRUE",
+            "PostedAt": "={{ $now.toISO() }}",
+            "InstagramMediaId": "={{ $('Publish to Instagram').item.json.id }}",
+            "GeneratedImageUrl": "={{ $('Host Image Publicly (ImgBB)').item.json.data.url }}"
+          },
+          "matchingColumns": ["RowID"]
+        },
+        "options": {}
+      },
+      "id": "sheets-mark-posted",
+      "name": "Mark Product Posted in Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2240, 220]
+    }
+  ],
+  "connections": {
+    "Daily 9 AM Schedule Trigger": {
+      "main": [
+        [{ "node": "Pick Next Unposted Product", "type": "main", "index": 0 }]
+      ]
+    },
+    "Pick Next Unposted Product": {
+      "main": [
+        [{ "node": "Limit to 1 Product Daily", "type": "main", "index": 0 }]
+      ]
+    },
+    "Limit to 1 Product Daily": {
+      "main": [
+        [
+          { "node": "Generate AI Caption + Hashtags (Groq)", "type": "main", "index": 0 },
+          { "node": "Generate AI Product Image (HuggingFace)", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Generate AI Caption + Hashtags (Groq)": {
+      "main": [
+        [{ "node": "Merge Caption & Image", "type": "main", "index": 0 }]
+      ]
+    },
+    "Generate AI Product Image (HuggingFace)": {
+      "main": [
+        [{ "node": "Merge Caption & Image", "type": "main", "index": 1 }]
+      ]
+    },
+    "Merge Caption & Image": {
+      "main": [
+        [{ "node": "Host Image Publicly (ImgBB)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Host Image Publicly (ImgBB)": {
+      "main": [
+        [
+          { "node": "Create IG Media Container", "type": "main", "index": 0 },
+          { "node": "Post WhatsApp Status (WAHA Bonus)", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Create IG Media Container": {
+      "main": [
+        [{ "node": "Wait 10s for IG Processing", "type": "main", "index": 0 }]
+      ]
+    },
+    "Wait 10s for IG Processing": {
+      "main": [
+        [{ "node": "Publish to Instagram", "type": "main", "index": 0 }]
+      ]
+    },
+    "Publish to Instagram": {
+      "main": [
+        [{ "node": "Mark Product Posted in Sheet", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "versionId": "1.0.0"
+}

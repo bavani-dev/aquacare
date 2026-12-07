@@ -1,0 +1,43 @@
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: aquacare-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - TZ=Asia/Kolkata
+      - GENERIC_TIMEZONE=Asia/Kolkata
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:-aquacare-n8n-local-encryption-key}
+      - NODE_FUNCTION_ALLOW_ENV=true
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - HF_TOKEN=${HF_TOKEN:-}
+      - IMGBB_API_KEY=${IMGBB_API_KEY:-}
+      - CLOUDINARY_CLOUD_NAME=${CLOUDINARY_CLOUD_NAME:-}
+      - CLOUDINARY_UPLOAD_PRESET=${CLOUDINARY_UPLOAD_PRESET:-}
+      - META_IG_USER_ID=${META_IG_USER_ID:-}
+      - META_ACCESS_TOKEN=${META_ACCESS_TOKEN:-}
+      - GOOGLE_SHEET_ID=${GOOGLE_SHEET_ID:-}
+      - WAHA_API_KEY=${WAHA_API_KEY:-aquacare-waha-key}
+    volumes:
+      - ./n8n_data:/home/node/.n8n
+      - ./n8n:/workflows:ro
+    depends_on:
+      - waha
+
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: aquacare-waha
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - WHATSAPP_DEFAULT_ENGINE=WEBJS
+      - WAHA_API_KEY=${WAHA_API_KEY:-aquacare-waha-key}
+      - WHATSAPP_SWAGGER_ENABLED=true
+    volumes:
+      - ./waha_sessions:/app/.sessions

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1017304015644",
+    "project_id": "aquacare-70740",
+    "storage_bucket": "aquacare-70740.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1017304015644:android:da3d3febc2df7a1a8e10d9",
+        "android_client_info": {
+          "package_name": "com.example.mobile_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAgFYF3LYBrOGumTNZO9B_2gGR49wNFVrQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

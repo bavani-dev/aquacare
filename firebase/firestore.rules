@@ -1,0 +1,69 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.uid == '61wIx9oM4ug6NoT1Ylcvwr6ft8w2' ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin')
+      );
+    }
+
+    // Users collection (Customer, Dealer, Admin profiles + FCM tokens + referrals)
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Products catalog (public read so catalog & automation can read, admin write)
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Orders (customers/dealers create & view own orders; admin manages all)
+    match /orders/{orderId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.customerId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // Dealer applications (dealers submit & view own; admin approves/rejects)
+    match /dealers/{dealerId} {
+      allow read: if isAdmin() || isOwner(dealerId);
+      allow create: if isOwner(dealerId);
+      allow update, delete: if isAdmin() || isOwner(dealerId);
+    }
+
+    // Service desk bookings (customers create & view own; admin schedules/completes)
+    match /service_requests/{requestId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.customerId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // In-app & push notification feed
+    match /notifications/{notificationId} {
+      allow read: if isAdmin() || (isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.userId == 'all'));
+      allow create: if isSignedIn();
+      allow update: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
+    // AI Automation execution logs (n8n -> Firestore optional audit log)
+    match /automation_logs/{logId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
